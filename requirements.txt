@@ -1,0 +1,14 @@
+# Training (run on your laptop)
+torch>=2.1
+transformers>=4.40
+datasets>=2.18
+tqdm
+matplotlib
+numpy
+# API
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2
+# Tests
+pytest
+httpx
