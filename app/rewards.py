@@ -22,10 +22,11 @@ MIN_BODY_WORDS = 5  # the answer must contain real content between the two phras
 
 
 def _words(text: str) -> list[str]:
-    return re.findall(r"[a-z0-9']+", text.lower())
+    text = re.sub(r"\bthat['’]s\b", "that is", text.lower())  # "That's" counts as "That is"
+    return re.findall(r"[a-z0-9']+", text)
 
 
-def opening_score(text: str) -> float:
+def opening_prefix(text: str) -> float:
     """Fraction of the opening phrase matched, in order, from the very first word."""
     words = _words(text)
     matched = 0
@@ -34,6 +35,17 @@ def opening_score(text: str) -> float:
             break
         matched += 1
     return matched / len(OPENING_WORDS)
+
+
+def opening_score(text: str) -> float:
+    """Exact prefix match, or half credit for opening-phrase words near the start.
+
+    The half credit gives the policy a signal (for example "Great question! ...")
+    before it learns the exact opening.
+    """
+    first = _words(text)[:8]
+    near_start = sum(w in first for w in ("great", "question")) / 2
+    return max(opening_prefix(text), 0.5 * near_start)
 
 
 def closing_score(text: str) -> tuple[float, bool]:
@@ -55,7 +67,7 @@ def closing_score(text: str) -> tuple[float, bool]:
 def body_word_count(text: str) -> int:
     """Number of words between the opening and closing phrases."""
     words = _words(text)
-    start = round(opening_score(text) * len(OPENING_WORDS))  # skip (partial) opening
+    start = round(opening_prefix(text) * len(OPENING_WORDS))  # skip (partial) opening
     # the closing phrase starts at the longest run of its words found in the text
     end, best = len(words), 0
     for i in range(start, len(words)):
@@ -69,7 +81,7 @@ def body_word_count(text: str) -> int:
 
 def is_correct_format(text: str) -> bool:
     _, at_end = closing_score(text)
-    return opening_score(text) == 1.0 and at_end and body_word_count(text) >= MIN_BODY_WORDS
+    return opening_prefix(text) == 1.0 and at_end and body_word_count(text) >= MIN_BODY_WORDS
 
 
 def format_reward(text: str, finished: bool = True) -> tuple[float, dict]:
@@ -89,7 +101,7 @@ def format_reward(text: str, finished: bool = True) -> tuple[float, dict]:
     reward = 4.0 * o + 4.0 * c
     reward += 2.0 if at_end else 0.0
     reward += 1.0 if body >= MIN_BODY_WORDS else -2.0
-    correct = o == 1.0 and at_end and body >= MIN_BODY_WORDS
+    correct = opening_prefix(text) == 1.0 and at_end and body >= MIN_BODY_WORDS
     reward += 3.0 if correct else 0.0
     reward -= 0.0 if finished else 1.0
 

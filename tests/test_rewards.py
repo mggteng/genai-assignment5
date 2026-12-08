@@ -1,4 +1,4 @@
-from app.rewards import format_reward, is_correct_format, opening_score, closing_score
+from app.rewards import format_reward, is_correct_format, opening_prefix, opening_score, closing_score
 
 GOOD = (
     "That is a great question! The sky looks blue because air scatters blue light "
@@ -20,8 +20,10 @@ def test_partial_credit_is_monotonic():
 
 
 def test_opening_must_be_at_start():
-    assert opening_score("Well, that is a great question") == 0.0
-    assert opening_score("That is a good question") == 0.6
+    assert opening_prefix("Well, that is a great question") == 0.0
+    assert opening_prefix("That is a good question") == 0.6
+    assert opening_prefix("That's a great question!") == 1.0
+    assert opening_score("Great question! Here is how.") == 0.5
 
 
 def test_template_without_answer_is_penalized():

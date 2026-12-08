@@ -11,8 +11,9 @@ RL framing (same as Module 11, but at the token level of a real LLM):
     episode = one full response to one question
 
 Loss, as in Module 11:   loss = -(logp(trajectory) * weight).mean()
-with weight = R(tau) - baseline (the batch mean; this lowers variance and does not
-bias the gradient). An optional KL penalty keeps the model close to the
+with weight = (R(tau) - batch mean) / batch std. Subtracting the mean (a baseline)
+lowers variance without biasing the gradient; dividing by the std keeps the step
+size stable and amplifies rare successful responses. An optional KL penalty keeps the model close to the
 Module 9 model so it keeps answering the question instead of only writing the template.
 
     python -m training.rl_train                   # defaults
@@ -129,6 +130,8 @@ class Policy:
         weights = batch_rets - self.args.kl_coef * kl
         if self.args.baseline:
             weights = weights - weights.mean()
+            # scale by the batch std so a rare good response gets a strong push
+            weights = weights / (weights.std() + 1e-6)
 
         self.optimizer.zero_grad()
         batch_loss = self.compute_loss(logp, weights.detach())
@@ -140,7 +143,7 @@ class Policy:
             "loss": batch_loss.item(),
             "reward": float(np.mean(rewards)),
             "kl": kl.mean().item(),
-            "opening": float(np.mean([i["opening_score"] == 1.0 for i in info])),
+            "opening": float(np.mean([i["opening_score"] for i in info])),
             "closing": float(np.mean([i["closing_at_end"] for i in info])),
             "correct_format": float(np.mean([i["correct_format"] for i in info])),
             "ep_len": action_mask.sum(dim=1).float().mean().item(),
@@ -177,12 +180,12 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model", default=SFT_MODEL_PATH, help="Module 9 model to post-train")
     parser.add_argument("--out", default=RL_MODEL_PATH)
-    parser.add_argument("--epochs", type=int, default=300)
+    parser.add_argument("--epochs", type=int, default=400)
     parser.add_argument("--batch_size", type=int, default=16)
-    parser.add_argument("--lr", type=float, default=1e-5)
+    parser.add_argument("--lr", type=float, default=3e-5)
     parser.add_argument("--max_new_tokens", type=int, default=64)
     parser.add_argument("--temperature", type=float, default=1.0)
-    parser.add_argument("--kl_coef", type=float, default=0.02)
+    parser.add_argument("--kl_coef", type=float, default=0.01)
     parser.add_argument("--no_baseline", dest="baseline", action="store_false")
     parser.add_argument("--nectar_prompts", type=int, default=0, help="extra Nectar questions")
     parser.add_argument("--log_every", type=int, default=10)
